@@ -20,6 +20,8 @@ button{background:#0b7a55;color:#fff;border:0;font-weight:bold}
 .card{background:#fff;border-radius:14px;padding:16px;margin:12px 0;box-shadow:0 2px 8px #0001}
 .tag{display:inline-block;background:#e6f4ee;color:#0b7a55;padding:4px 10px;border-radius:20px;font-size:13px;font-weight:bold}
 .card h3{margin:10px 0 6px}
+.card img{width:100%;max-height:320px;object-fit:cover;border-radius:10px;margin-top:10px}
+.price{color:#0b7a55;font-weight:bold;font-size:18px}
 .meta{color:#666;font-size:14px}
 a.wa{display:block;text-align:center;background:#25d366;color:#fff;text-decoration:none;padding:12px;border-radius:10px;font-weight:bold;margin-top:10px}
 </style>
@@ -40,6 +42,10 @@ a.wa{display:block;text-align:center;background:#25d366;color:#fff;text-decorati
 </select>
 <input id="title" placeholder="Kichwa cha tangazo" required>
 <textarea id="description" placeholder="Maelezo" required></textarea>
+<input id="price" type="number" min="0" inputmode="numeric" placeholder="Bei (TSh), mfano 25000">
+<label>Picha ya tangazo (hiari)</label>
+<input id="photo" type="file" accept="image/*">
+<img id="preview" style="display:none;width:100%;max-height:220px;object-fit:cover;border-radius:10px">
 <input id="location" placeholder="Mahali, mfano Mwanza">
 <input id="contact_name" placeholder="Jina lako">
 <input id="phone" placeholder="Namba ya simu / WhatsApp" required>
@@ -53,7 +59,7 @@ const supabaseClient = supabase.createClient(
 'sb_publishable_41-bfk3Lt0J8VNt7DxKmOw_gMG454_p'
 );
 const labels={kazi:'Kazi',biashara:'Biashara',wachumba:'Wachumba',ndugu:'Ndugu Waliopotea'};
-let current='all', all=[];
+let current='all', all=[], photoData=null;
 const cats=document.getElementById('cats');
 [['all','Yote'],...Object.entries(labels)].forEach(([v,l])=>{
   const b=document.createElement('button');b.textContent=l;
@@ -61,15 +67,18 @@ const cats=document.getElementById('cats');
   b.onclick=()=>{current=v;document.querySelectorAll('.cats button').forEach(x=>x.classList.remove('active'));b.classList.add('active');render();};
   cats.appendChild(b);
 });
-function esc(s){return (s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function esc(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function render(){
   const q=document.getElementById('search').value.toLowerCase();
   const items=all.filter(x=>(current==='all'||x.category===current)&&(x.title+' '+x.description+' '+(x.location||'')).toLowerCase().includes(q));
   document.getElementById('list').innerHTML=items.length?items.map(x=>`
-  <div class="card"><span class="tag">${labels[x.category]||x.category}</span>
-  <h3>${esc(x.title)}</h3><p>${esc(x.description)}</p>
+  <div class="card"><span class="tag">${labels[x.category]||esc(x.category)}</span>
+  ${x.image_url?`<img src="${esc(x.image_url)}" alt="Picha ya tangazo">`:''}
+  <h3>${esc(x.title)}</h3>
+  ${x.price?`<p class="price">TSh ${Number(x.price).toLocaleString('en-US')}</p>`:''}
+  <p>${esc(x.description)}</p>
   <p class="meta">${esc(x.location||'')} ${x.contact_name?'• '+esc(x.contact_name):''}</p>
-  <a class="wa" href="https://wa.me/${x.phone.replace(/\D/g,'')}" target="_blank">Wasiliana WhatsApp</a></div>`).join('')
+  <a class="wa" href="https://wa.me/${String(x.phone||'').replace(/\D/g,'')}" target="_blank">Wasiliana WhatsApp</a></div>`).join('')
   :'<p>Hakuna matangazo bado. Weka la kwanza.</p>';
 }
 async function load(){
@@ -78,12 +87,36 @@ async function load(){
   all=data;render();
 }
 document.getElementById('search').oninput=render;
+document.getElementById('photo').onchange=e=>{
+  const file=e.target.files[0];photoData=null;
+  document.getElementById('preview').style.display='none';
+  if(!file)return;
+  if(file.size>10*1024*1024){alert('Picha ni kubwa sana, chagua chini ya MB 10.');e.target.value='';return;}
+  const reader=new FileReader();
+  reader.onload=()=>{
+    const img=new Image();
+    img.onload=()=>{
+      const scale=Math.min(1,900/Math.max(img.width,img.height));
+      const c=document.createElement('canvas');
+      c.width=Math.round(img.width*scale);c.height=Math.round(img.height*scale);
+      c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+      photoData=c.toDataURL('image/jpeg',0.72);
+      const p=document.getElementById('preview');p.src=photoData;p.style.display='block';
+    };
+    img.src=reader.result;
+  };
+  reader.readAsDataURL(file);
+};
 document.getElementById('form').onsubmit=async e=>{
   e.preventDefault();
-  const row={category:category.value,title:title.value,description:description.value,location:location.value,contact_name:contact_name.value,phone:phone.value};
+  const row={category:category.value,title:title.value,description:description.value,
+    price:price.value?Number(price.value):null,image_url:photoData,
+    location:location.value,contact_name:contact_name.value,phone:phone.value};
   const {error}=await supabaseClient.from('listings').insert(row);
   if(error){alert('Imeshindikana: '+error.message);return;}
-  alert('Tangazo limewekwa.');e.target.reset();e.target.style.display='none';load();
+  alert('Tangazo limewekwa.');e.target.reset();photoData=null;
+  document.getElementById('preview').style.display='none';
+  e.target.style.display='none';load();
 };
 load();
 </script>
