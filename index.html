@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="sw">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Linka</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+body{font-family:Arial,sans-serif;margin:0;background:#f4f6f8;color:#222}
+header{background:#0b7a55;color:#fff;padding:20px;text-align:center}
+header h1{margin:0;font-size:34px}
+.wrap{max-width:800px;margin:auto;padding:14px}
+input,select,textarea,button{width:100%;padding:13px;margin:6px 0;border:1px solid #ccc;border-radius:10px;box-sizing:border-box;font-size:16px}
+button{background:#0b7a55;color:#fff;border:0;font-weight:bold}
+.cats{display:flex;gap:8px;overflow-x:auto;padding:10px 0}
+.cats button{width:auto;white-space:nowrap;background:#fff;color:#0b7a55;border:1px solid #0b7a55}
+.cats button.active{background:#0b7a55;color:#fff}
+.card{background:#fff;border-radius:14px;padding:16px;margin:12px 0;box-shadow:0 2px 8px #0001}
+.tag{display:inline-block;background:#e6f4ee;color:#0b7a55;padding:4px 10px;border-radius:20px;font-size:13px;font-weight:bold}
+.card h3{margin:10px 0 6px}
+.meta{color:#666;font-size:14px}
+a.wa{display:block;text-align:center;background:#25d366;color:#fff;text-decoration:none;padding:12px;border-radius:10px;font-weight:bold;margin-top:10px}
+</style>
+</head>
+<body>
+<header><h1>Linka</h1><p>Kazi • Biashara • Wachumba • Ndugu Waliopotea</p></header>
+<div class="wrap">
+<input id="search" placeholder="Tafuta tangazo...">
+<div class="cats" id="cats"></div>
+<button onclick="document.getElementById('form').style.display='block'">+ Weka Tangazo</button>
+<form id="form" style="display:none;background:#fff;padding:14px;border-radius:14px">
+<select id="category" required>
+<option value="">Chagua category</option>
+<option value="kazi">Kazi</option>
+<option value="biashara">Biashara</option>
+<option value="wachumba">Wachumba</option>
+<option value="ndugu">Ndugu Waliopotea</option>
+</select>
+<input id="title" placeholder="Kichwa cha tangazo" required>
+<textarea id="description" placeholder="Maelezo" required></textarea>
+<input id="location" placeholder="Mahali, mfano Mwanza">
+<input id="contact_name" placeholder="Jina lako">
+<input id="phone" placeholder="Namba ya simu / WhatsApp" required>
+<button type="submit">Tuma Tangazo</button>
+</form>
+<div id="list">Inapakia...</div>
+</div>
+<script>
+const supabaseClient = supabase.createClient(
+'https://cegewmazqavufgfyrrqs.supabase.co',
+'sb_publishable_41-bfk3Lt0J8VNt7DxKmOw_gMG454_p'
+);
+const labels={kazi:'Kazi',biashara:'Biashara',wachumba:'Wachumba',ndugu:'Ndugu Waliopotea'};
+let current='all', all=[];
+const cats=document.getElementById('cats');
+[['all','Yote'],...Object.entries(labels)].forEach(([v,l])=>{
+  const b=document.createElement('button');b.textContent=l;
+  if(v==='all')b.className='active';
+  b.onclick=()=>{current=v;document.querySelectorAll('.cats button').forEach(x=>x.classList.remove('active'));b.classList.add('active');render();};
+  cats.appendChild(b);
+});
+function esc(s){return (s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function render(){
+  const q=document.getElementById('search').value.toLowerCase();
+  const items=all.filter(x=>(current==='all'||x.category===current)&&(x.title+' '+x.description+' '+(x.location||'')).toLowerCase().includes(q));
+  document.getElementById('list').innerHTML=items.length?items.map(x=>`
+  <div class="card"><span class="tag">${labels[x.category]||x.category}</span>
+  <h3>${esc(x.title)}</h3><p>${esc(x.description)}</p>
+  <p class="meta">${esc(x.location||'')} ${x.contact_name?'• '+esc(x.contact_name):''}</p>
+  <a class="wa" href="https://wa.me/${x.phone.replace(/\D/g,'')}" target="_blank">Wasiliana WhatsApp</a></div>`).join('')
+  :'<p>Hakuna matangazo bado. Weka la kwanza.</p>';
+}
+async function load(){
+  const {data,error}=await supabaseClient.from('listings').select('*').order('created_at',{ascending:false});
+  if(error){document.getElementById('list').textContent='Hitilafu: '+error.message;return;}
+  all=data;render();
+}
+document.getElementById('search').oninput=render;
+document.getElementById('form').onsubmit=async e=>{
+  e.preventDefault();
+  const row={category:category.value,title:title.value,description:description.value,location:location.value,contact_name:contact_name.value,phone:phone.value};
+  const {error}=await supabaseClient.from('listings').insert(row);
+  if(error){alert('Imeshindikana: '+error.message);return;}
+  alert('Tangazo limewekwa.');e.target.reset();e.target.style.display='none';load();
+};
+load();
+</script>
+</body>
+</html>
